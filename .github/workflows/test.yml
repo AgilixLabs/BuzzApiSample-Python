@@ -1,0 +1,70 @@
+# Checks the sample on every supported Python release, and runs it against a real Buzz server when the
+# test credential is available (the BUZZ_TEST_* secrets; see TESTING.md).  Pull
+# requests from forks get no secrets, so for them only the offline checks run.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 1'   # weekly, to catch server-side changes such as API deprecations
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every supported Python release.  Add each new release, and drop one once it reaches end of
+        # support.
+        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        os: [ubuntu-latest]
+        include:
+          - python: '3.15'
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - run: python -m pip install -r requirements.txt
+
+      - name: Write the test credential
+        shell: pwsh
+        env:
+          BUZZ_TEST_SERVER_URL: ${{ secrets.BUZZ_TEST_SERVER_URL }}
+          BUZZ_TEST_OAUTH_USER_ID: ${{ secrets.BUZZ_TEST_OAUTH_USER_ID }}
+          BUZZ_TEST_OAUTH_KID: ${{ secrets.BUZZ_TEST_OAUTH_KID }}
+          BUZZ_TEST_PRIVATE_KEY: ${{ secrets.BUZZ_TEST_PRIVATE_KEY }}
+        run: |
+          if (-not $env:BUZZ_TEST_PRIVATE_KEY) {
+              Write-Output '::notice::No BUZZ_TEST_* secrets here, so the sample is not run against a server.'
+              exit 0
+          }
+          $key = (Join-Path $env:RUNNER_TEMP 'buzz-test-key.pem') -replace '\\', '/'
+          Set-Content -Path $key -Value $env:BUZZ_TEST_PRIVATE_KEY -NoNewline
+          @(
+              "BUZZ_SERVER_URL=$env:BUZZ_TEST_SERVER_URL"
+              'BUZZ_CONTACT_INFORMATION=+https://github.com/${{ github.repository }}'
+              'BUZZ_APPLICATION_INFORMATION=GitHubActions'
+              "BUZZ_OAUTH_USER_ID=$env:BUZZ_TEST_OAUTH_USER_ID"
+              "BUZZ_OAUTH_KID=$env:BUZZ_TEST_OAUTH_KID"
+              "BUZZ_PRIVATE_KEY_PATH=$key"
+          ) | Set-Content -Path .env
+
+      - name: Check, and run against the server
+        shell: pwsh
+        run: ./scripts/Test-BuzzSample.ps1 -Run
