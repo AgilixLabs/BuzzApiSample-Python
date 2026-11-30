@@ -135,13 +135,12 @@ def _get_or_create_account(server: str, admin_token: str) -> str:
         domains = _list_domains(server, admin_token)
         if domains:
             print(" done\n")
-            for i, (did, name) in enumerate(domains, 1):
-                print(f"  {i:2d}. {name:<30} (id: {did})")
-            choice = prompt_required("\nEnter domain number or type the domainid directly")
-            if choice.isdigit() and 1 <= int(choice) <= len(domains):
-                target_domain = domains[int(choice) - 1][0]
-            else:
-                target_domain = choice
+            # Ask for the domain id itself, not a position in this list: domain ids are numbers
+            # too, so "pick a number or type an id" cannot tell the two apart.
+            width = max(len(did) for did, _ in domains)
+            for did, name in domains:
+                print(f"  {did:>{width}}  {name}")
+            target_domain = prompt_required("\nDomain id for the new account (from the list above)")
         else:
             # An empty list is normal when the admin holds no ReadDomain right anywhere,
             # or when the domain simply has no child domains.  Not an error -- just ask.

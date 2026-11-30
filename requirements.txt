@@ -1,4 +1,5 @@
 # Buzz API sample dependencies.
 # Compatible with Python 3.8+.
-cryptography>=3.4
-requests>=2.22
+# Floors are the oldest releases with current security fixes that still support Python 3.8.
+cryptography>=44.0.1
+requests>=2.32.4
